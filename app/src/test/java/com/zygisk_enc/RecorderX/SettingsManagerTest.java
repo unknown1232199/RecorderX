@@ -35,8 +35,8 @@ public class SettingsManagerTest {
     public void defaultsMatchExpectedValues() {
         assertEquals(1, settingsManager.getOrientation());
         assertEquals(0, settingsManager.getResolution());
-        assertEquals(2, settingsManager.getBitrate());
-        assertEquals(2, settingsManager.getFps());
+        assertEquals(SettingsManager.BITRATE_DYNAMIC_INDEX, settingsManager.getBitrate());
+        assertEquals(SettingsManager.FPS_DYNAMIC_INDEX, settingsManager.getFps());
         assertEquals(2, settingsManager.getAudioSource());
         assertEquals(0, settingsManager.getCodec());
         assertEquals(0, settingsManager.getBitrateMode());
