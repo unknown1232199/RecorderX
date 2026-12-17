@@ -93,10 +93,7 @@ public final class GlassStyleHelper {
     }
 
     public static int getActiveAccentColor(@NonNull Context context) {
-        if (isAmoledMonoTheme(context)) {
-            return Color.WHITE;
-        }
-        return ACCENT_COLORS[getActiveAccentIndex(context)];
+        return isAmoledMonoTheme(context) ? Color.WHITE : ACCENT_COLORS[DEFAULT_ACCENT_INDEX];
     }
 
     public static boolean isDarkTheme(@NonNull Context context) {
