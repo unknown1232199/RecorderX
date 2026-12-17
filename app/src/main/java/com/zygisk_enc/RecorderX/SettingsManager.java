@@ -47,13 +47,13 @@ public class SettingsManager {
 
     public void setBitrate(int index) { prefs.edit().putInt(KEY_BITRATE, index).apply(); }
     public int getBitrate() {
-        int val = prefs.getInt(KEY_BITRATE, 2);
+        int val = prefs.getInt(KEY_BITRATE, BITRATE_DYNAMIC_INDEX);
         return (val >= 0 && val <= BITRATE_DYNAMIC_INDEX) ? val : 2;
     }
 
     public void setFps(int index) { prefs.edit().putInt(KEY_FPS, index).apply(); }
     public int getFps() {
-        int val = prefs.getInt(KEY_FPS, 2);
+        int val = prefs.getInt(KEY_FPS, FPS_DYNAMIC_INDEX);
         return (val >= 0 && val <= FPS_DYNAMIC_INDEX) ? val : 2;
     }
 
@@ -266,10 +266,23 @@ public class SettingsManager {
         return (maxFps >= 24 && maxFps <= 240) ? maxFps : 60;
     }
 
+    private int getAutomaticFpsLimit() {
+        android.app.ActivityManager manager =
+                (android.app.ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
+        if (manager == null) return 60;
+
+        android.app.ActivityManager.MemoryInfo memoryInfo =
+                new android.app.ActivityManager.MemoryInfo();
+        manager.getMemoryInfo(memoryInfo);
+        boolean lowMemoryDevice = manager.isLowRamDevice()
+                || memoryInfo.totalMem <= 4L * 1024L * 1024L * 1024L;
+        return lowMemoryDevice ? 30 : 60;
+    }
+
     public int getFpsValue() {
         int idx = getFps();
         if (idx == FPS_DYNAMIC_INDEX) {
-            return getDynamicMaxFps();
+            return Math.min(getDynamicMaxFps(), getAutomaticFpsLimit());
         }
         return (idx >= 0 && idx < FPS_OPTIONS.length) ? FPS_OPTIONS[idx] : 60;
     }
