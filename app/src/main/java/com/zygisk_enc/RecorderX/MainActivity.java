@@ -37,10 +37,6 @@ public class MainActivity extends AppCompatActivity {
     private int activeGlassDialogCount = 0;
     private final java.util.Set<android.app.Dialog> activeDialogs = new java.util.HashSet<>();
     private android.os.CountDownTimer autoOrientCountdownTimer;
-    private android.os.Handler titleToggleHandler;
-    private Runnable titleToggleRunnable;
-    private boolean isShowingTitleText = true;
-    private boolean isStarted = false;
     private boolean isDestroyedOrTearingDown = false;
 
     private final RecorderService.RecordingStateListener recordingStateListener = new RecorderService.RecordingStateListener() {
@@ -73,41 +69,25 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onStart() {
         super.onStart();
-        isStarted = true;
         activeInstance = this;
         isActivityVisible = true;
-        resumeOnboardingEffects();
     }
 
     @Override
     protected void onStop() {
         super.onStop();
-        isStarted = false;
         isActivityVisible = false;
-        pauseOnboardingEffects();
     }
 
     @Override
-    protected void onNewIntent(Intent intent) {
-        super.onNewIntent(intent);
-        setIntent(intent);
-        if (RequestCaptureActivity.ACTION_REQUEST_CAMERA.equals(intent != null ? intent.getAction() : null)) {
-            if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
-                ActivityCompat.requestPermissions(this, new String[]{Manifest.permission.CAMERA}, PERMISSION_REQUEST_CODE_START);
-            }
-        }
-    }
 
     @Override
     protected void onDestroy() {
         isDestroyedOrTearingDown = true;
-        isStarted = false;
         isActivityVisible = false;
         if (activeInstance == this) {
             activeInstance = null;
         }
-        pauseOnboardingEffects();
-        stopTitleToggleLoop(true);
         cancelAutoOrientCountdownTimer();
         dismissAllActiveDialogs();
         RecorderService.unregisterStateListener(recordingStateListener);
@@ -129,25 +109,17 @@ public class MainActivity extends AppCompatActivity {
 
         settingsManager = new SettingsManager(this);
         initUI();
+        android.view.View titleX = findViewById(R.id.titleX);
+        if (titleX != null) titleX.setVisibility(android.view.View.VISIBLE);
         RecorderService.registerStateListener(recordingStateListener);
-        checkAndShowWhatsNew();
         
         boolean audioMissing = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED;
         boolean notifMissing = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                 ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED;
-        boolean cameraMissing = ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED;
-
-        android.content.SharedPreferences permPrefs = getSharedPreferences("perm_prefs", MODE_PRIVATE);
-        boolean cameraPrompted = permPrefs.getBoolean("camera_prompted_once", false);
-
-        if (audioMissing || notifMissing || (!cameraPrompted && cameraMissing)) {
+        if (audioMissing || notifMissing) {
             java.util.ArrayList<String> permissions = new java.util.ArrayList<>();
             if (audioMissing) {
                 permissions.add(Manifest.permission.RECORD_AUDIO);
-            }
-            if (cameraMissing && !cameraPrompted) {
-                permissions.add(Manifest.permission.CAMERA);
-                permPrefs.edit().putBoolean("camera_prompted_once", true).apply();
             }
             if (notifMissing) {
                 permissions.add(Manifest.permission.POST_NOTIFICATIONS);
@@ -157,35 +129,6 @@ public class MainActivity extends AppCompatActivity {
             }
         }
 
-        // Initialize swipe customizer onboarding hint next to the title
-        android.widget.ImageView swipeHintIcon = findViewById(R.id.swipeHintIcon);
-        android.widget.TextView titleMain = findViewById(R.id.titleMain);
-        android.widget.TextView titleX = findViewById(R.id.titleX);
-        
-        android.content.SharedPreferences uiPrefs = getSharedPreferences("ui_prefs", MODE_PRIVATE);
-        boolean shown = uiPrefs.getBoolean("swipe_color_onboarding_shown", false);
-        if (!shown) {
-            int launchCount = uiPrefs.getInt("swipe_hint_launch_count", 0) + 1;
-            uiPrefs.edit().putInt("swipe_hint_launch_count", launchCount).apply();
-
-            if (launchCount >= 3) {
-                uiPrefs.edit().putBoolean("swipe_color_onboarding_shown", true).apply();
-                dismissSwipeHint();
-            } else {
-                if (titleX != null) titleX.setVisibility(android.view.View.GONE);
-                
-                if (swipeHintIcon != null) {
-                    swipeHintIcon.setVisibility(android.view.View.VISIBLE);
-                    swipeHintIcon.setImageTintList(android.content.res.ColorStateList.valueOf(getActiveAccentColor()));
-                }
-            }
-        } else {
-            if (swipeHintIcon != null) swipeHintIcon.setVisibility(android.view.View.GONE);
-            if (titleMain != null) titleMain.setText(R.string.title_recorder);
-            if (titleX != null) {
-                titleX.setVisibility(android.view.View.VISIBLE);
-            }
-        }
     }
 
     private void initUI() {
@@ -225,17 +168,6 @@ public class MainActivity extends AppCompatActivity {
             recreate();
         });
 
-        findViewById(R.id.btnLanguage).setOnClickListener(v -> showLanguageSelectionDialog());
-
-        findViewById(R.id.btnGuide).setOnClickListener(v -> {
-            if (isUiUnavailable()) return;
-            android.app.Dialog dialog = new android.app.Dialog(this);
-            dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
-            android.view.View contentView = getLayoutInflater().inflate(R.layout.dialog_guide, null);
-            configureGlassDialog(dialog, contentView, 24, null);
-            contentView.findViewById(R.id.btnUnderstood).setOnClickListener(view -> dialog.dismiss());
-            showGlassDialog(dialog);
-        });
 
         findViewById(R.id.btnOpenRecordings).setOnClickListener(v -> {
             try {
@@ -259,51 +191,8 @@ public class MainActivity extends AppCompatActivity {
             
         findViewById(R.id.btnViewSource).setOnClickListener(v -> openExternalUrl(GITHUB_SOURCE_URL));
 
-        // Initialize invisible color slider over RECORDER X title area overlay
-        android.view.View colorTouchArea = findViewById(R.id.colorTouchArea);
-        if (colorTouchArea != null) {
-            colorTouchArea.setOnTouchListener(new android.view.View.OnTouchListener() {
-                private float startX;
-                
-                @android.annotation.SuppressLint("ClickableViewAccessibility")
-                @Override
-                public boolean onTouch(android.view.View v, android.view.MotionEvent event) {
-                    if (v.getParent() != null) {
-                        v.getParent().requestDisallowInterceptTouchEvent(true);
-                    }
-                    switch (event.getAction()) {
-                        case android.view.MotionEvent.ACTION_DOWN:
-                            startX = event.getRawX();
-                            return true;
-                            
-                        case android.view.MotionEvent.ACTION_UP:
-                            float deltaX = event.getRawX() - startX;
-                            float density = v.getResources().getDisplayMetrics().density;
-                            float threshold = 8 * density; // Super sensitive 8dp threshold for quick little swipes!
-                            
-                            if (Math.abs(deltaX) > threshold) {
-                                if (!GlassStyleHelper.isAmoledMonoTheme(MainActivity.this)) {
-                                    int currentIdx = GlassStyleHelper.getActiveAccentIndex(MainActivity.this);
-                                    int count = GlassStyleHelper.getAccentColorCount();
-                                    int newIdx = (deltaX > 0)
-                                            ? (currentIdx + 1) % count
-                                            : (currentIdx - 1 + count) % count;
-                                    themePrefs.edit().putInt("accent_color_index", newIdx).apply();
-                                    applyAccentColor(GlassStyleHelper.getAccentColorAt(newIdx));
-                                }
-                                dismissSwipeHint();
-                            } else {
-                                v.performClick();
-                            }
-                            return true;
-                    }
-                    return false;
-                }
-            });
-        }
-
         // Apply saved accent color on startup (default to Amber Yellow: index 0)
-        applyAccentColor(getActiveAccentColor());
+        applyAccentColor(ContextCompat.getColor(this, R.color.accent_lavender));
 
         // Localize option tick labels dynamically from string arrays
         String[] orientOpts = getResources().getStringArray(R.array.orientation_options);
@@ -403,7 +292,6 @@ public class MainActivity extends AppCompatActivity {
                         settingsManager.setOrientation(0);
                         orientationSlider.setValue(0);
                         updateLiveSpecSummary();
-                        ControlCenterWidgetProvider.updateAllWidgets(MainActivity.this);
                         warningDialog.dismiss();
                     });
 
@@ -445,7 +333,6 @@ public class MainActivity extends AppCompatActivity {
             }
             settingsManager.setOrientation(selected);
             updateLiveSpecSummary();
-            ControlCenterWidgetProvider.updateAllWidgets(MainActivity.this);
         });
         setupSlider(R.id.bitrateModeSlider, R.array.bitrate_mode_options, settingsManager.getBitrateMode(), 
             index -> {
@@ -487,7 +374,6 @@ public class MainActivity extends AppCompatActivity {
         setupSlider(R.id.audioSlider, R.array.audio_options, settingsManager.getAudioSource(), 
             index -> {
                 settingsManager.setAudioSource(index);
-                ControlCenterWidgetProvider.updateAllWidgets(MainActivity.this);
             });
         setupSlider(R.id.audioQualitySlider, R.array.audio_quality_options, settingsManager.getAudioQuality(), 
             index -> settingsManager.setAudioQuality(index));
@@ -515,7 +401,6 @@ public class MainActivity extends AppCompatActivity {
                 settingsManager.setFloatingControlEnabled(false);
                 RecorderService.syncFloatingBubble(MainActivity.this);
             }
-            ControlCenterWidgetProvider.updateAllWidgets(MainActivity.this);
         });
 
         // Output Settings
@@ -628,10 +513,6 @@ public class MainActivity extends AppCompatActivity {
         java.util.ArrayList<String> permissions = new java.util.ArrayList<>();
         
         permissions.add(Manifest.permission.RECORD_AUDIO);
-        
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
-            permissions.add(Manifest.permission.CAMERA);
-        }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             permissions.add(Manifest.permission.POST_NOTIFICATIONS);
@@ -651,7 +532,6 @@ public class MainActivity extends AppCompatActivity {
                 Toast.makeText(this, R.string.toast_audio_permission_required, Toast.LENGTH_SHORT).show();
             }
         } else if (requestCode == PERMISSION_REQUEST_CODE_START) {
-            ControlCenterWidgetProvider.updateAllWidgets(this);
         }
     }
 
@@ -792,9 +672,6 @@ public class MainActivity extends AppCompatActivity {
                 toggleRecording();
             }
         }
-
-        QuickRecordWidgetProvider.updateAllWidgets(this);
-        ControlCenterWidgetProvider.updateAllWidgets(this);
         syncSlidersFromSettings();
         updateLiveSpecSummary();
         updateSaveLocationUi();
@@ -927,23 +804,12 @@ public class MainActivity extends AppCompatActivity {
         }
         android.content.res.ColorStateList headerRipple = android.content.res.ColorStateList.valueOf(
                 GlassStyleHelper.withAlpha(color, amoledMono ? 36 : (isDark ? 42 : 30)));
-        int[] headerBtnIds = { R.id.btnOpenRecordings, R.id.btnGuide, R.id.btnViewSource };
+        int[] headerBtnIds = { R.id.btnOpenRecordings, R.id.btnViewSource };
         for (int btnId : headerBtnIds) {
             android.view.View btnView = findViewById(btnId);
             if (btnView instanceof com.google.android.material.button.MaterialButton) {
                 ((com.google.android.material.button.MaterialButton) btnView).setRippleColor(headerRipple);
             }
-        }
-
-        // 0. Make colorTouchArea fully invisible (no border)
-        android.view.View colorTouchArea = findViewById(R.id.colorTouchArea);
-        if (colorTouchArea != null) {
-            colorTouchArea.setBackground(null);
-        }
-        
-        android.widget.ImageView swipeHintIcon = findViewById(R.id.swipeHintIcon);
-        if (swipeHintIcon != null && swipeHintIcon.getVisibility() == android.view.View.VISIBLE) {
-            swipeHintIcon.setImageTintList(android.content.res.ColorStateList.valueOf(color));
         }
 
         // 1. Title
@@ -1002,7 +868,7 @@ public class MainActivity extends AppCompatActivity {
         }
 
         // 5b. Language, Save Location & Support Outlined Glass Buttons
-        int[] outlinedActionIds = { R.id.btnLanguage, R.id.btnChangeSaveLocation, R.id.btnBuyMeCoffeeCard };
+        int[] outlinedActionIds = { R.id.btnChangeSaveLocation, R.id.btnBuyMeCoffeeCard };
         for (int btnId : outlinedActionIds) {
             com.google.android.material.button.MaterialButton btn = findViewById(btnId);
             if (btn != null) {
@@ -1041,7 +907,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private int getActiveAccentColor() {
-        return GlassStyleHelper.getActiveAccentColor(this);
+        return ContextCompat.getColor(this, R.color.accent_lavender);
     }
 
     private void setupNamingTemplateHelper() {
@@ -1119,151 +985,12 @@ public class MainActivity extends AppCompatActivity {
         return isDestroyedOrTearingDown || isFinishing() || isDestroyed();
     }
 
-    private void resumeOnboardingEffects() {
-        if (isUiUnavailable()) return;
-        boolean onboardingDone = getSharedPreferences("ui_prefs", MODE_PRIVATE)
-                .getBoolean("swipe_color_onboarding_shown", false);
-        if (!onboardingDone) {
-            android.widget.ImageView swipeHintIcon = findViewById(R.id.swipeHintIcon);
-            if (swipeHintIcon != null && swipeHintIcon.getVisibility() == android.view.View.VISIBLE) {
-                startSwipeHintAnimation(swipeHintIcon);
-            }
-            startTitleToggleLoop();
-        } else {
-            android.widget.TextView titleX = findViewById(R.id.titleX);
-            if (titleX != null && titleX.getVisibility() == android.view.View.VISIBLE) {
-                startXPulseAnimation();
-            }
-        }
-    }
 
-    private void pauseOnboardingEffects() {
-        stopTitleToggleLoop(false);
-        android.widget.ImageView swipeHintIcon = findViewById(R.id.swipeHintIcon);
-        if (swipeHintIcon != null) {
-            swipeHintIcon.clearAnimation();
-            if (swipeHintIcon.getVisibility() == android.view.View.VISIBLE
-                    && getSharedPreferences("ui_prefs", MODE_PRIVATE)
-                            .getBoolean("swipe_color_onboarding_shown", false)) {
-                swipeHintIcon.setVisibility(android.view.View.GONE);
-            }
-        }
-        android.widget.TextView titleX = findViewById(R.id.titleX);
-        if (titleX != null) {
-            titleX.clearAnimation();
-        }
-    }
 
-    private void startSwipeHintAnimation(android.widget.ImageView swipeHintIcon) {
-        swipeHintIcon.clearAnimation();
-        swipeHintIcon.setImageTintList(android.content.res.ColorStateList.valueOf(getActiveAccentColor()));
-        android.view.animation.TranslateAnimation anim = new android.view.animation.TranslateAnimation(
-            android.view.animation.Animation.RELATIVE_TO_SELF, -0.15f,
-            android.view.animation.Animation.RELATIVE_TO_SELF, 0.15f,
-            android.view.animation.Animation.RELATIVE_TO_SELF, 0.0f,
-            android.view.animation.Animation.RELATIVE_TO_SELF, 0.0f
-        );
-        anim.setDuration(800);
-        anim.setRepeatCount(android.view.animation.Animation.INFINITE);
-        anim.setRepeatMode(android.view.animation.Animation.REVERSE);
-        anim.setInterpolator(new android.view.animation.AccelerateDecelerateInterpolator());
-        swipeHintIcon.startAnimation(anim);
-    }
 
-    private void startTitleToggleLoop() {
-        if (isUiUnavailable()) return;
-        if (titleToggleHandler == null) {
-            titleToggleHandler = new android.os.Handler(android.os.Looper.getMainLooper());
-        }
-        if (titleToggleRunnable == null) {
-            titleToggleRunnable = new Runnable() {
-                @Override
-                public void run() {
-                    if (isUiUnavailable() || !isStarted) {
-                        return;
-                    }
-                    android.widget.TextView titleMain = findViewById(R.id.titleMain);
-                    if (titleMain != null) {
-                        titleMain.setText(isShowingTitleText ? R.string.title_swipe_here : R.string.app_name);
-                        isShowingTitleText = !isShowingTitleText;
-                    }
-                    if (titleToggleHandler != null) {
-                        titleToggleHandler.postDelayed(this, 1000);
-                    }
-                }
-            };
-        }
-        titleToggleHandler.removeCallbacks(titleToggleRunnable);
-        titleToggleHandler.postDelayed(titleToggleRunnable, 1000);
-    }
 
-    private void stopTitleToggleLoop(boolean releaseRefs) {
-        if (titleToggleHandler != null) {
-            if (titleToggleRunnable != null) {
-                titleToggleHandler.removeCallbacks(titleToggleRunnable);
-            }
-            if (releaseRefs) {
-                titleToggleHandler.removeCallbacksAndMessages(null);
-            }
-        }
-        if (releaseRefs) {
-            titleToggleHandler = null;
-            titleToggleRunnable = null;
-        }
-    }
 
-    private void dismissSwipeHint() {
-        android.widget.ImageView swipeHintIcon = findViewById(R.id.swipeHintIcon);
-        if (swipeHintIcon != null && swipeHintIcon.getVisibility() == android.view.View.VISIBLE) {
-            swipeHintIcon.clearAnimation();
-            android.view.animation.AlphaAnimation fadeOut = new android.view.animation.AlphaAnimation(1f, 0f);
-            fadeOut.setDuration(400);
-            fadeOut.setAnimationListener(new android.view.animation.Animation.AnimationListener() {
-                @Override public void onAnimationStart(android.view.animation.Animation animation) {}
-                @Override public void onAnimationRepeat(android.view.animation.Animation animation) {}
-                @Override
-                public void onAnimationEnd(android.view.animation.Animation animation) {
-                    if (isUiUnavailable()) return;
-                    swipeHintIcon.clearAnimation();
-                    swipeHintIcon.setVisibility(android.view.View.GONE);
-                }
-            });
-            swipeHintIcon.startAnimation(fadeOut);
-            
-            // Stop the title looping text handler
-            stopTitleToggleLoop(true);
-            
-            // Show custom pulsing X letter
-            android.widget.TextView titleMain = findViewById(R.id.titleMain);
-            android.widget.TextView titleX = findViewById(R.id.titleX);
-            if (titleMain != null) titleMain.setText(R.string.title_recorder);
-            if (titleX != null) {
-                titleX.setVisibility(android.view.View.VISIBLE);
-                startXPulseAnimation();
-            }
-            
-            getSharedPreferences("ui_prefs", MODE_PRIVATE)
-                .edit().putBoolean("swipe_color_onboarding_shown", true).apply();
-        }
-    }
 
-    private void startXPulseAnimation() {
-        if (isUiUnavailable()) return;
-        android.widget.TextView titleX = findViewById(R.id.titleX);
-        if (titleX != null) {
-            titleX.clearAnimation();
-            android.view.animation.ScaleAnimation pulse = new android.view.animation.ScaleAnimation(
-                1.0f, 1.8f, 1.0f, 1.8f,
-                android.view.animation.Animation.RELATIVE_TO_SELF, 0.5f,
-                android.view.animation.Animation.RELATIVE_TO_SELF, 0.5f
-            );
-            pulse.setDuration(600);
-            pulse.setRepeatCount(android.view.animation.Animation.INFINITE);
-            pulse.setRepeatMode(android.view.animation.Animation.REVERSE);
-            pulse.setInterpolator(new android.view.animation.AccelerateDecelerateInterpolator());
-            titleX.startAnimation(pulse);
-        }
-    }
 
     private boolean isHardwareAv1EncoderAvailable() {
         if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.Q) return false;
@@ -1538,188 +1265,9 @@ public class MainActivity extends AppCompatActivity {
         showGlassDialog(warningDialog);
     }
 
-    private void showLanguageSelectionDialog() {
-        if (isUiUnavailable()) return;
-        android.app.Dialog dialog = new android.app.Dialog(this);
-        dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
 
-        int accentColor = getActiveAccentColor();
-        android.widget.LinearLayout layout = new android.widget.LinearLayout(this);
-        layout.setOrientation(android.widget.LinearLayout.VERTICAL);
-        int pad = GlassStyleHelper.dpToPx(this, 20);
-        layout.setPadding(pad, pad, pad, pad);
 
-        // Header Title
-        android.widget.TextView tvTitle = new android.widget.TextView(this);
-        tvTitle.setText(R.string.dialog_language_title);
-        tvTitle.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15);
-        tvTitle.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-        tvTitle.setTextColor(accentColor);
-        android.widget.LinearLayout.LayoutParams titleParams = new android.widget.LinearLayout.LayoutParams(
-                android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
-                android.widget.LinearLayout.LayoutParams.WRAP_CONTENT);
-        titleParams.bottomMargin = GlassStyleHelper.dpToPx(this, 12);
-        layout.addView(tvTitle, titleParams);
 
-        // Frosted Search Input
-        android.widget.EditText searchEdit = new android.widget.EditText(this);
-        searchEdit.setHint(R.string.search_language_hint);
-        searchEdit.setHintTextColor(getResources().getColor(R.color.text_secondary, getTheme()));
-        searchEdit.setTextColor(getResources().getColor(R.color.text_primary, getTheme()));
-        searchEdit.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 13);
-        searchEdit.setPadding(
-                GlassStyleHelper.dpToPx(this, 14),
-                GlassStyleHelper.dpToPx(this, 11),
-                GlassStyleHelper.dpToPx(this, 14),
-                GlassStyleHelper.dpToPx(this, 11));
-        searchEdit.setBackground(GlassStyleHelper.createGlassDrawable(this, 14f, accentColor, false));
-        android.widget.LinearLayout.LayoutParams searchParams = new android.widget.LinearLayout.LayoutParams(
-                android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
-                android.widget.LinearLayout.LayoutParams.WRAP_CONTENT);
-        searchParams.bottomMargin = GlassStyleHelper.dpToPx(this, 12);
-        layout.addView(searchEdit, searchParams);
-
-        // Scrollable Language Container
-        android.widget.ScrollView scrollView = new android.widget.ScrollView(this);
-        android.widget.LinearLayout listContainer = new android.widget.LinearLayout(this);
-        listContainer.setOrientation(android.widget.LinearLayout.VERTICAL);
-
-        java.util.List<LocaleManager.LanguageItem> languages = LocaleManager.getSupportedLanguages();
-        String currentCode = getSharedPreferences("ui_prefs", MODE_PRIVATE).getString(LocaleManager.PREF_SELECTED_LANG, "sys");
-
-        Runnable populateList = new Runnable() {
-            @Override
-            public void run() {
-                listContainer.removeAllViews();
-                String query = searchEdit.getText().toString().toLowerCase().trim();
-                for (LocaleManager.LanguageItem lang : languages) {
-                    if (!query.isEmpty() && !lang.getDisplayName().toLowerCase().contains(query)) {
-                        continue;
-                    }
-                    android.widget.TextView tvLang = new android.widget.TextView(MainActivity.this);
-                    if ("sys".equals(lang.code)) {
-                        tvLang.setText(getString(R.string.lang_system_default));
-                    } else {
-                        tvLang.setText(lang.getDisplayName());
-                    }
-                    tvLang.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 13);
-                    tvLang.setPadding(
-                            GlassStyleHelper.dpToPx(MainActivity.this, 12),
-                            GlassStyleHelper.dpToPx(MainActivity.this, 11),
-                            GlassStyleHelper.dpToPx(MainActivity.this, 12),
-                            GlassStyleHelper.dpToPx(MainActivity.this, 11));
-
-                    boolean isSelected = lang.code.equals(currentCode);
-                    if (isSelected) {
-                        tvLang.setTextColor(accentColor);
-                        tvLang.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-                        tvLang.setBackground(GlassStyleHelper.createGlassPillDrawable(MainActivity.this, 12f, accentColor));
-                    } else {
-                        tvLang.setTextColor(getResources().getColor(R.color.text_primary, getTheme()));
-                        tvLang.setBackground(null);
-                    }
-
-                    tvLang.setOnClickListener(v -> {
-                        getSharedPreferences("ui_prefs", MODE_PRIVATE)
-                                .edit()
-                                .putString(LocaleManager.PREF_SELECTED_LANG, lang.code)
-                                .apply();
-                        ControlCenterWidgetProvider.updateAllWidgets(MainActivity.this);
-                        QuickRecordWidgetProvider.updateAllWidgets(MainActivity.this);
-                        dialog.dismiss();
-                        recreate();
-                    });
-                    listContainer.addView(tvLang);
-                }
-            }
-        };
-
-        populateList.run();
-
-        searchEdit.addTextChangedListener(new android.text.TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
-            @Override public void onTextChanged(CharSequence s, int start, int before, int count) { populateList.run(); }
-            @Override public void afterTextChanged(android.text.Editable s) {}
-        });
-
-        scrollView.addView(listContainer);
-        int maxScrollHeight = (int) (getResources().getDisplayMetrics().heightPixels * 0.65f);
-        int minHeightPx = GlassStyleHelper.dpToPx(this, 460);
-        int finalScrollHeight = Math.max(maxScrollHeight, minHeightPx);
-        android.widget.LinearLayout.LayoutParams scrollParams = new android.widget.LinearLayout.LayoutParams(
-                android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
-                finalScrollHeight);
-        layout.addView(scrollView, scrollParams);
-
-        configureGlassDialog(dialog, layout, 16, null);
-        if (dialog.getWindow() != null) {
-            dialog.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
-        }
-        showGlassDialog(dialog);
-    }
-
-    private String getAppVersionName() {
-        try {
-            String versionName = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
-            if (versionName != null && !versionName.trim().isEmpty()) {
-                return versionName.trim();
-            }
-        } catch (Exception ignored) {}
-        return "3.2.2";
-    }
-
-    private void checkAndShowWhatsNew() {
-        String currentVersion = getAppVersionName();
-        android.content.SharedPreferences prefs = getSharedPreferences("app_version_prefs", MODE_PRIVATE);
-        String lastSeen = prefs.getString("last_seen_whats_new", "");
-        if (!currentVersion.equals(lastSeen)) {
-            android.view.View root = findViewById(android.R.id.content);
-            if (root != null) {
-                root.post(this::showWhatsNewDialog);
-            } else {
-                showWhatsNewDialog();
-            }
-        } else {
-            android.view.View root = findViewById(android.R.id.content);
-            if (root != null) {
-                root.post(this::maybeShowOneTimeSupportDialog);
-            } else {
-                maybeShowOneTimeSupportDialog();
-            }
-        }
-    }
-
-    private void showWhatsNewDialog() {
-        if (isUiUnavailable()) return;
-        String currentVersion = getAppVersionName();
-        android.content.SharedPreferences prefs = getSharedPreferences("app_version_prefs", MODE_PRIVATE);
-        if (currentVersion.equals(prefs.getString("last_seen_whats_new", ""))) {
-            return;
-        }
-
-        android.app.Dialog dialog = new android.app.Dialog(this);
-        dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
-
-        android.view.View contentView = getLayoutInflater().inflate(R.layout.dialog_whats_new, null);
-        android.widget.TextView versionBadge = contentView.findViewById(R.id.dialogWhatsNewVersion);
-        if (versionBadge != null) {
-            versionBadge.setText("v" + currentVersion);
-        }
-        configureGlassDialog(dialog, contentView, 24, () -> {
-            if (isUiUnavailable()) return;
-            android.view.View root = findViewById(android.R.id.content);
-            if (root != null) {
-                root.post(this::maybeShowOneTimeSupportDialog);
-            } else {
-                maybeShowOneTimeSupportDialog();
-            }
-        });
-
-        contentView.findViewById(R.id.btnUnderstood).setOnClickListener(view -> dialog.dismiss());
-        if (showGlassDialog(dialog)) {
-            prefs.edit().putString("last_seen_whats_new", currentVersion).apply();
-        }
-    }
 
     private void maybeShowOneTimeSupportDialog() {
         if (isUiUnavailable() || isSupportDialogShowing) return;
