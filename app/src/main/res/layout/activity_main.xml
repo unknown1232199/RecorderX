@@ -50,25 +50,6 @@
                 android:paddingVertical="12dp"
                 android:layout_marginBottom="14dp">
 
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnLanguage"
-                    style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-                    android:layout_width="wrap_content"
-                    android:layout_height="34dp"
-                    android:text="@string/btn_language"
-                    android:textColor="@color/text_primary"
-                    android:textSize="10sp"
-                    android:fontFamily="sans-serif-black"
-                    android:paddingHorizontal="10dp"
-                    android:paddingVertical="0dp"
-                    android:insetTop="0dp"
-                    android:insetBottom="0dp"
-                    android:minWidth="0dp"
-                    android:layout_marginEnd="14dp"
-                    app:strokeColor="@color/accent_lavender"
-                    app:strokeWidth="1dp"
-                    app:cornerRadius="12dp" />
-
                 <com.google.android.material.switchmaterial.SwitchMaterial
                     android:id="@+id/switchFloatingControl"
                     android:layout_width="0dp"
@@ -479,15 +460,6 @@
                         android:textSize="17sp"
                         android:letterSpacing="0.08"
                         android:visibility="gone" />
-
-                    <ImageView
-                        android:id="@+id/swipeHintIcon"
-                        android:layout_width="16dp"
-                        android:layout_height="16dp"
-                        android:layout_marginStart="6dp"
-                        android:src="@drawable/ic_swipe_arrows"
-                        app:tint="@color/accent_lavender"
-                        android:visibility="gone" />
                 </LinearLayout>
 
                 <TextView
@@ -501,17 +473,6 @@
                     android:ellipsize="end"
                     android:maxLines="1" />
             </LinearLayout>
-
-            <View
-                android:id="@+id/colorTouchArea"
-                android:layout_width="0dp"
-                android:layout_height="0dp"
-                android:clickable="true"
-                android:focusable="true"
-                app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintEnd_toStartOf="@id/btnOpenRecordings"
-                app:layout_constraintTop_toTopOf="parent"
-                app:layout_constraintBottom_toBottomOf="parent" />
 
             <FrameLayout
                 android:id="@+id/btnThemeToggle"
@@ -588,46 +549,6 @@
                 app:layout_constraintBottom_toBottomOf="parent"/>
 
             <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnGuide"
-                style="@style/Widget.MaterialComponents.Button.TextButton"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:maxWidth="52dp"
-                app:layout_constraintWidth_max="52dp"
-                app:layout_constrainedWidth="true"
-                android:text="@string/btn_guide"
-                android:textColor="@color/text_secondary"
-                android:textSize="9.5sp"
-                android:fontFamily="sans-serif-black"
-                android:gravity="center"
-                android:maxLines="2"
-                android:ellipsize="end"
-                app:autoSizeTextType="uniform"
-                app:autoSizeMinTextSize="5sp"
-                app:autoSizeMaxTextSize="9.5sp"
-                app:autoSizeStepGranularity="0.5sp"
-                android:autoSizeTextType="uniform"
-                android:autoSizeMinTextSize="5sp"
-                android:autoSizeMaxTextSize="9.5sp"
-                android:autoSizeStepGranularity="0.5sp"
-                android:insetLeft="0dp"
-                android:insetRight="0dp"
-                android:insetTop="0dp"
-                android:insetBottom="0dp"
-                android:paddingStart="5dp"
-                android:paddingEnd="5dp"
-                android:paddingTop="6dp"
-                android:paddingBottom="6dp"
-                android:minWidth="0dp"
-                android:minHeight="0dp"
-                android:layout_marginEnd="4dp"
-                app:cornerRadius="12dp"
-                app:rippleColor="@color/accent_lavender_dim"
-                app:layout_constraintEnd_toStartOf="@id/btnViewSource"
-                app:layout_constraintTop_toTopOf="parent"
-                app:layout_constraintBottom_toBottomOf="parent"/>
-
-            <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnOpenRecordings"
                 style="@style/Widget.MaterialComponents.Button.TextButton"
                 android:layout_width="wrap_content"
@@ -663,7 +584,7 @@
                 android:layout_marginEnd="4dp"
                 app:cornerRadius="12dp"
                 app:rippleColor="@color/accent_lavender_dim"
-                app:layout_constraintEnd_toStartOf="@id/btnGuide"
+                app:layout_constraintEnd_toStartOf="@id/btnViewSource"
                 app:layout_constraintTop_toTopOf="parent"
                 app:layout_constraintBottom_toBottomOf="parent"/>
 
