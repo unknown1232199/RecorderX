@@ -281,30 +281,6 @@ public class FloatingController {
             
             updateMicButtonAppearance(service.isMicMuted());
 
-            btnCamera.setOnLongClickListener(v -> {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
-                    context.checkSelfPermission(android.Manifest.permission.CAMERA) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                    try {
-                        Intent intent = new Intent(context, RequestCaptureActivity.class);
-                        intent.setAction(RequestCaptureActivity.ACTION_REQUEST_CAMERA);
-                        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                        context.startActivity(intent);
-                        collapse();
-                    } catch (Exception ignored) {}
-                    return true;
-                }
-                if (cameraController == null) {
-                    cameraController = CameraOverlayController.getInstance(context);
-                }
-                if (!cameraController.isShowing()) {
-                    cameraController.show();
-                    new SettingsManager(context).setCameraOverlayEnabled(true);
-                    updateCameraButtonAppearance();
-                }
-                showFacecamPopup();
-                return true;
-            });
-
             menuView.addView(tvTimer);
             menuView.addView(btnRecord);
             menuView.addView(btnPause);
