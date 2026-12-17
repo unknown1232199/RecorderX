@@ -71,12 +71,12 @@ public class ServiceAndReceiversTest {
     }
 
     @Test
-    public void resolveForegroundServiceTypesIncludesCameraWhenGrantedAndOmitsMicWhenDenied() {
+    public void resolveForegroundServiceTypesNeverIncludesRemovedCameraFeature() {
         Shadows.shadowOf(app).grantPermissions(Manifest.permission.CAMERA);
         int types = RecorderService.resolveRecordingForegroundServiceTypes(app, 3); // SYS+MIC, no mic perm
         assertTrue((types & ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION) != 0);
         assertEquals(0, types & ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
-        assertTrue((types & ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA) != 0);
+        assertEquals(0, types & ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA);
     }
 
     @Test
