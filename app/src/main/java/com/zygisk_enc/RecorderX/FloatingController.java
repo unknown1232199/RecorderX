@@ -275,95 +275,10 @@ public class FloatingController {
                 }
             });
             
-            btnBrush = createMenuButton(new BrushController.BrushIconDrawable(), v -> {
-                if (isExpanded) {
-                    dismissFacecamPopup();
-                    mainHandler.removeCallbacks(timerRunnable);
-                    isExpanded = false;
-                    menuView.setVisibility(View.GONE);
-                }
-                hideTemporarilyForOverlay();
-                if (brushController == null) {
-                    brushController = new BrushController(context, () -> {
-                        mainHandler.post(() -> {
-                            if (isDismissed) return;
-                            brushController = null;
-                            if (bubbleView != null && !isExpanded) {
-                                bubbleView.setVisibility(View.VISIBLE);
-                                bubbleView.setScaleX(1f);
-                                bubbleView.setScaleY(1f);
-                                bubbleView.setAlpha(1f);
-                            }
-                            if (!isHidden) {
-                                show();
-                            }
-                        });
-                    });
-                    brushController.setCameraTouchDelegate(new DrawingOverlayView.CameraTouchDelegate() {
-                        @Override
-                        public boolean isCameraShowing() {
-                            return cameraController != null && cameraController.isShowing();
-                        }
-
-                        @Override
-                        public boolean isCameraHit(float rawX, float rawY) {
-                            return cameraController != null && cameraController.containsPoint(rawX, rawY);
-                        }
-
-                        @Override
-                        public Path getCameraClipPath(float drawingViewScreenX, float drawingViewScreenY) {
-                            return cameraController != null ? cameraController.getClipPath(drawingViewScreenX, drawingViewScreenY) : null;
-                        }
-
-                        @Override
-                        public boolean onCameraTouchEvent(MotionEvent event) {
-                            return cameraController != null && cameraController.handleTouchEvent(event);
-                        }
-                    });
-                }
-                if (!brushController.show()) {
-                    brushController = null;
-                    if (bubbleView != null) {
-                        bubbleView.setVisibility(View.VISIBLE);
-                        bubbleView.setScaleX(1f);
-                        bubbleView.setScaleY(1f);
-                        bubbleView.setAlpha(1f);
-                    }
-                    show();
-                }
-            });
-
             btnCollapse = createMenuButton(new CloseIconDrawable(), v -> {
                 collapse();
             });
             
-            btnCamera = createMenuButton(null, v -> {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
-                    context.checkSelfPermission(android.Manifest.permission.CAMERA) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                    try {
-                        Intent intent = new Intent(context, RequestCaptureActivity.class);
-                        intent.setAction(RequestCaptureActivity.ACTION_REQUEST_CAMERA);
-                        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                        context.startActivity(intent);
-                        collapse();
-                    } catch (Exception ignored) {}
-                    return;
-                }
-
-                if (cameraController == null) {
-                    cameraController = CameraOverlayController.getInstance(context);
-                }
-
-                if (cameraController.isShowing()) {
-                    cameraController.dismiss();
-                } else {
-                    cameraController.show();
-                }
-                new SettingsManager(context).setCameraOverlayEnabled(cameraController.isShowing());
-                updateCameraButtonAppearance();
-                ControlCenterWidgetProvider.updateAllWidgets(context);
-            });
-            updateCameraButtonAppearance();
             updateMicButtonAppearance(service.isMicMuted());
 
             btnCamera.setOnLongClickListener(v -> {
@@ -385,7 +300,6 @@ public class FloatingController {
                     cameraController.show();
                     new SettingsManager(context).setCameraOverlayEnabled(true);
                     updateCameraButtonAppearance();
-                    ControlCenterWidgetProvider.updateAllWidgets(context);
                 }
                 showFacecamPopup();
                 return true;
@@ -396,9 +310,7 @@ public class FloatingController {
             menuView.addView(btnPause);
             menuView.addView(btnStop);
             menuView.addView(btnMic);
-            menuView.addView(btnCamera);
             menuView.addView(btnScreenshot);
-            menuView.addView(btnBrush);
             menuView.addView(btnCollapse);
             syncModeViews();
             
@@ -476,12 +388,7 @@ public class FloatingController {
                                 .apply();
                             
                             if (duration < 200 && diffX < 10 && diffY < 10) {
-                                if (brushController != null && brushController.isMinimised()) {
-                                    bubbleView.setVisibility(View.GONE);
-                                    brushController.show();
-                                } else {
-                                    expand();
-                                }
+                                expand();
                             }
                             return true;
                     }
