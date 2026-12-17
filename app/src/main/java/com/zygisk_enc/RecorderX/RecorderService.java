@@ -136,8 +136,6 @@ public class RecorderService extends Service {
                 }
             }
         });
-        QuickRecordWidgetProvider.updateAllWidgets(this);
-        ControlCenterWidgetProvider.updateAllWidgets(this);
     }
 
     public static boolean isRecording() { return isRecording; }
@@ -211,11 +209,6 @@ public class RecorderService extends Service {
                     == android.content.pm.PackageManager.PERMISSION_GRANTED) {
                 type |= ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE;
             }
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
-                && androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.CAMERA)
-                == android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            type |= ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA;
         }
         return type;
     }
@@ -311,7 +304,6 @@ public class RecorderService extends Service {
             syncStandbyOrActiveBubble();
         } else if (ACTION_DISABLE_BUBBLE.equals(action)) {
             new SettingsManager(this).setFloatingControlEnabled(false);
-            ControlCenterWidgetProvider.updateAllWidgets(this);
             syncStandbyOrActiveBubble();
         } else if (ACTION_STOP.equals(action)) {
             stopRecording();
@@ -431,13 +423,6 @@ public class RecorderService extends Service {
                     dismissFloatingController();
                 }
 
-                if (settings.isCameraOverlayEnabled()) {
-                    if (hasOverlayPermission()) {
-                        if (androidx.core.content.ContextCompat.checkSelfPermission(this, android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                            CameraOverlayController.getInstance(this).show();
-                        }
-                    }
-                }
             } catch (Exception e) {
                 Log.e(TAG, "Error in startRecording", e);
                 if (recordingSession != null) {
@@ -464,21 +449,9 @@ public class RecorderService extends Service {
             return;
         }
         Log.i(TAG, "Stopping recording service...");
-
-        if (CameraOverlayController.isOverlayShowing()) {
-            CameraOverlayController.getInstance(this).dismiss();
-        }
-
         if (recordingSession != null) {
-            String saveDisplayPath = recordingSession.getEffectiveSaveDisplayPath();
             recordingSession.stop();
-            String lastPath = recordingSession.getOutputFilePath();
-            Uri lastUri = recordingSession.getOutputUri();
             recordingSession = null;
-
-            if (lastPath != null || lastUri != null) {
-                showSavedNotification(lastPath, lastUri, saveDisplayPath);
-            }
         }
 
         isRecording = false;
@@ -834,9 +807,6 @@ public class RecorderService extends Service {
         if (floatingController != null) {
             floatingController.dismiss();
             floatingController = null;
-        }
-        if (CameraOverlayController.isOverlayShowing()) {
-            CameraOverlayController.getInstance(this).dismiss();
         }
         if (recordingSession != null) {
             recordingSession.stop();
